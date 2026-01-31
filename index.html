@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>trystan</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Orbitron:wght@700&family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-dark: #0f0f13;
+            --panel-bg: #1a1a20;
+            --accent: #ff0055;
+            --card-border-color: #555;
+            --card-bg-color: #222;
+            --card-text-color: #fff;
+            --card-font: 'Roboto', sans-serif;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg-dark);
+            color: #eee;
+            margin: 0;
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* --- Layout --- */
+        .app-container { display: flex; width: 100%; height: 100vh; overflow: hidden; }
+
+        .sidebar {
+            width: 360px;
+            background: var(--panel-bg);
+            padding: 20px;
+            overflow-y: auto;
+            border-right: 1px solid #333;
+            display: flex; flex-direction: column; gap: 15px; z-index: 10;
+        }
+
+        .sidebar h2 { margin-top: 0; color: var(--accent); font-size: 1.2rem; text-transform: uppercase; letter-spacing: 2px; }
+
+        .main-area {
+            flex-grow: 1;
+            display: flex; justify-content: center; align-items: center;
+            background: radial-gradient(circle at center, #2a2a35 0%, #000 100%);
+            padding: 20px; position: relative;
+        }
+
+        /* --- Controls --- */
+        details { background: rgba(255,255,255,0.03); border-radius: 8px; margin-bottom: 10px; border: 1px solid #333; }
+        summary { padding: 12px; cursor: pointer; font-weight: bold; display: flex; justify-content: space-between; user-select: none; }
+        summary:hover { background: rgba(255,255,255,0.05); }
+        
+        .control-group { padding: 15px; display: flex; flex-direction: column; gap: 12px; }
+        label { font-size: 0.8em; color: #888; margin-bottom: 4px; display: block; text-transform: uppercase; letter-spacing: 1px; }
+        
+        input[type="text"], textarea, select {
+            width: 100%; background: #111; border: 1px solid #444; color: white; padding: 10px; border-radius: 4px; box-sizing: border-box; font-size: 0.9em;
+        }
+        input[type="text"]:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
+
+        input[type="range"] { width: 100%; cursor: pointer; accent-color: var(--accent); }
+        input[type="color"] { width: 100%; height: 40px; border: none; background: none; cursor: pointer; }
+        .row { display: flex; gap: 10px; }
+        .row > div { flex: 1; }
+
+        .btn-download {
+            background: var(--accent); color: #fff; font-weight: bold; padding: 15px;
+            border: none; border-radius: 6px; cursor: pointer; width: 100%; margin-top: 20px;
+            font-size: 1rem; transition: 0.2s; text-transform: uppercase; letter-spacing: 1px;
+            box-shadow: 0 4px 15px rgba(255, 0, 85, 0.3);
+        }
+        .btn-download:hover { background: #ff3377; transform: translateY(-2px); }
+        .btn-download:active { transform: translateY(0); }
+
+        /* --- Loading --- */
+        #loadingOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9);
+            z-index: 999; display: none; flex-direction: column; justify-content: center; align-items: center; color: white;
+        }
+        .spinner {
+            border: 4px solid #333; border-top: 4px solid var(--accent); border-radius: 50%; width: 40px; height: 40px;
+            animation: spin 0.8s linear infinite; margin-bottom: 20px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* --- THE CARD --- */
+        .card {
+            width: 340px; height: 500px; border-radius: 18px; position: relative;
+            background-color: var(--card-bg-color); background-size: cover; background-position: center;
+            border: 8px solid var(--card-border-color);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+            display: flex; flex-direction: column; overflow: hidden;
+            font-family: var(--card-font); color: var(--card-text-color);
+            transition: transform 0.1s;
+        }
+
+        /* --- HOLO FX LAYERS --- */
+        .holo-layer {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 10;
+            pointer-events: none; opacity: 0; transition: opacity 0.3s;
+        }
+
+        /* 1. CLASSIC SHEEN */
+        .holo-classic {
+            background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,0.4) 45%, rgba(255,255,255,0.6) 50%, rgba(255,255,255,0.4) 55%, transparent 60%);
+            background-size: 250% 250%;
+            mix-blend-mode: overlay;
+            filter: brightness(1.2);
+        }
+        .card[data-holo="classic"] .holo-classic { opacity: 1; animation: sheenMove 4s infinite linear; }
+
+        /* 2. SECRET RARE (RAINBOW) */
+        .holo-rainbow {
+            background: linear-gradient(115deg, 
+                #ff0000, #ff9900, #ffff00, #00ff00, #00ffff, #0000ff, #9900ff, #ff0000);
+            background-size: 300% 300%;
+            mix-blend-mode: color-dodge;
+            opacity: 0;
+        }
+        .card[data-holo="rainbow"] .holo-rainbow { opacity: 0.5; animation: rainbowMove 5s infinite linear; }
+
+        /* 3. STARDUST (GLITTER) */
+        .holo-stardust {
+            background-image: 
+                radial-gradient(white, rgba(255,255,255,.2) 2px, transparent 3px),
+                radial-gradient(white, rgba(255,255,255,.15) 1px, transparent 2px),
+                radial-gradient(white, rgba(255,255,255,.1) 2px, transparent 3px);
+            background-size: 550px 550px, 350px 350px, 250px 250px;
+            background-position: 0 0, 40px 60px, 130px 270px;
+            mix-blend-mode: hard-light; /* Makes it pop on dark cards */
+        }
+        .card[data-holo="stardust"] .holo-stardust { opacity: 0.6; animation: sparkleMove 15s infinite linear; }
+
+        /* 4. COSMIC (GALAXY) */
+        .holo-cosmic {
+            background: 
+                radial-gradient(circle at 50% 50%, rgba(76, 29, 149, 0.6), transparent 60%),
+                radial-gradient(circle at 100% 0%, rgba(255, 0, 85, 0.4), transparent 50%),
+                linear-gradient(45deg, transparent 40%, rgba(255,255,255,0.1) 45%, transparent 50%);
+            background-size: 150% 150%, 150% 150%, 200% 200%;
+            mix-blend-mode: screen;
+        }
+        .card[data-holo="cosmic"] .holo-cosmic { opacity: 1; animation: cosmicMove 8s infinite ease-in-out; }
+
+        /* --- ANIMATIONS --- */
+        @keyframes sheenMove { 0% { background-position: 100% 0%; } 100% { background-position: -50% 100%; } }
+        @keyframes rainbowMove { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }
+        @keyframes sparkleMove { 0% { background-position: 0 0, 40px 60px, 130px 270px; } 100% { background-position: 550px 550px, 390px 410px, 380px 520px; } }
+        @keyframes cosmicMove { 0% { background-position: 0% 0%; } 50% { background-position: 100% 100%; } 100% { background-position: 0% 0%; } }
+
+        /* --- Card Content --- */
+        .card-header { padding: 10px 15px; display: flex; justify-content: space-between; align-items: center; background: linear-gradient(to bottom, rgba(0,0,0,0.8), rgba(0,0,0,0.4)); z-index: 2; border-bottom: 1px solid rgba(255,255,255,0.2); }
+        .card-name { font-size: 1.2em; font-weight: 800; text-transform: uppercase; text-shadow: 0 2px 4px black; }
+        .element-icon { font-size: 1.4em; text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+        
+        .image-frame { height: 250px; width: 100%; overflow: hidden; position: relative; background: #000; border-top: 2px solid rgba(0,0,0,0.5); border-bottom: 4px solid var(--card-border-color); z-index: 1; }
+        .character-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        
+        .card-body { padding: 15px; flex-grow: 1; background: linear-gradient(to top, rgba(0,0,0,0.9), rgba(0,0,0,0.5)); z-index: 2; display: flex; flex-direction: column; }
+        .rarity-tag { font-size: 0.75em; font-weight: bold; margin-bottom: 8px; text-transform: uppercase; color: #aaa; letter-spacing: 1px; }
+        .card-desc { font-size: 0.85em; line-height: 1.4; flex-grow: 1; margin-bottom: 10px; font-style: italic; color: #ddd; text-shadow: 0 1px 2px black; }
+        
+        .stats-container { display: flex; gap: 10px; background: rgba(255,255,255,0.1); padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(5px); }
+        .stat-box { flex: 1; text-align: center; }
+        .stat-label { font-size: 0.65em; opacity: 0.8; display: block; text-transform: uppercase; }
+        .stat-val { font-size: 1.1em; font-weight: bold; color: #fff; }
+    </style>
+</head>
+<body>
+
+<div id="loadingOverlay">
+    <div class="spinner"></div>
+    <h3 id="loadingStatus">Processing...</h3>
+    <div id="progressText" style="color:#888; margin-top:5px; font-size:0.9em;">Init</div>
+</div>
+
+<div class="app-container">
+    
+    <div class="sidebar">
+        <h2>Card Forge</h2>
+
+        <details open>
+            <summary>Card Details</summary>
+            <div class="control-group">
+                <label>Name</label> <input type="text" id="inpName" value="Void Walker">
+                <div class="row">
+                    <div>
+                        <label>Element</label> 
+                        <select id="inpElement">
+                            <option value="🔥">🔥 Fire</option>
+                            <option value="💧">💧 Water</option>
+                            <option value="🌿">🌿 Nature</option>
+                            <option value="⚡">⚡ Thunder</option>
+                            <option value="💀">💀 Shadow</option>
+                            <option value="✨">✨ Light</option>
+                            <option value="🐲">🐲 Dragon</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Rarity Color</label> 
+                        <select id="inpRank">
+                            <option value="grey">Common</option>
+                            <option value="bronze">Bronze</option>
+                            <option value="silver">Silver</option>
+                            <option value="gold" selected>Gold</option>
+                            <option value="red">Mythic Red</option>
+                            <option value="purple">Void Purple</option>
+                            <option value="blue">Diamond</option>
+                        </select>
+                    </div>
+                </div>
+                <label>Description</label> <textarea id="inpDesc" rows="3">Born from the silence between stars, it consumes light to fuel its eternal hunger.</textarea>
+            </div>
+        </details>
+
+        <details open>
+            <summary>Holo & Style</summary>
+            <div class="control-group">
+                <label style="color:var(--accent);">Select Foil Effect</label>
+                <select id="inpHoloType" style="border-color:var(--accent);">
+                    <option value="none">None (Standard)</option>
+                    <option value="classic">Classic Sheen (Clean)</option>
+                    <option value="rainbow">Rainbow Prism (Secret)</option>
+                    <option value="stardust">Gold Stardust (Sparkle)</option>
+                    <option value="cosmic">Cosmic Galaxy (Dark)</option>
+                </select>
+
+                <label>Card Texture (BG)</label> 
+                <input type="file" id="inpBgImage" accept="image/*">
+                <label>Or BG Color</label> 
+                <input type="color" id="inpBgColor" value="#1a1a1a">
+
+                <div class="row">
+                    <div><label>Border</label> <input type="color" id="inpBorderColor" value="#ffd700"></div>
+                    <div><label>Text</label> <input type="color" id="inpTextColor" value="#ffffff"></div>
+                </div>
+            </div>
+        </details>
+
+        <details>
+            <summary>Character Art</summary>
+            <div class="control-group">
+                <label>Upload Art</label> <input type="file" id="inpCharImage" accept="image/*">
+                <label>Zoom</label> <input type="range" id="inpZoom" min="1" max="3" step="0.1" value="1">
+                <label>Move X</label> <input type="range" id="inpPanX" min="-150" max="150" value="0">
+                <label>Move Y</label> <input type="range" id="inpPanY" min="-150" max="150" value="0">
+            </div>
+        </details>
+
+        <details>
+            <summary>Stats</summary>
+            <div class="control-group">
+                <div class="row"><div><label>Label 1</label><input type="text" id="lblStat1" value="ATK"></div><div><label>Value 1</label><input type="text" id="valStat1" value="3000"></div></div>
+                <div class="row"><div><label>Label 2</label><input type="text" id="lblStat2" value="DEF"></div><div><label>Value 2</label><input type="text" id="valStat2" value="2500"></div></div>
+                <label>Font Style</label> <select id="inpFont"><option value="'Roboto', sans-serif">Modern</option><option value="'Cinzel', serif">Fantasy</option><option value="'Orbitron', sans-serif">Sci-Fi</option></select>
+            </div>
+        </details>
+
+        <button class="btn-download" id="dlBtn" onclick="handleDownload()">⬇ Download Image</button>
+    </div>
+
+    <div class="main-area">
+        <div class="card" id="cardPreview" data-holo="none">
+            <div class="holo-layer holo-classic"></div>
+            <div class="holo-layer holo-rainbow"></div>
+            <div class="holo-layer holo-stardust"></div>
+            <div class="holo-layer holo-cosmic"></div>
+
+            <div class="card-header">
+                <span class="card-name" id="outName">Void Walker</span>
+                <span class="element-icon" id="outElement">🔥</span>
+            </div>
+            
+            <div class="image-frame">
+                <img src="https://via.placeholder.com/300x300/111/444?text=Art" class="character-img" id="outCharImg">
+            </div>
+
+            <div class="card-body">
+                <div class="rarity-tag" id="outRank">Legendary</div>
+                <div class="card-desc" id="outDesc">Born from the silence between stars, it consumes light to fuel its eternal hunger.</div>
+                
+                <div class="stats-container">
+                    <div class="stat-box"><span class="stat-label" id="outLbl1">ATK</span><span class="stat-val" id="outVal1">3000</span></div>
+                    <div class="stat-box"><span class="stat-label" id="outLbl2">DEF</span><span class="stat-val" id="outVal2">2500</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Setup ---
+    const cardPreview = document.getElementById('cardPreview');
+    const root = document.documentElement;
+    const dlBtn = document.getElementById('dlBtn');
+
+    // Mappings
+    const inputs = {
+        name: document.getElementById('inpName'), element: document.getElementById('inpElement'), rank: document.getElementById('inpRank'),
+        desc: document.getElementById('inpDesc'), holoType: document.getElementById('inpHoloType'),
+        bgImage: document.getElementById('inpBgImage'), bgColor: document.getElementById('inpBgColor'),
+        borderColor: document.getElementById('inpBorderColor'), textColor: document.getElementById('inpTextColor'),
+        charImage: document.getElementById('inpCharImage'), zoom: document.getElementById('inpZoom'),
+        panX: document.getElementById('inpPanX'), panY: document.getElementById('inpPanY'),
+        lblStat1: document.getElementById('lblStat1'), valStat1: document.getElementById('valStat1'),
+        lblStat2: document.getElementById('lblStat2'), valStat2: document.getElementById('valStat2'),
+        font: document.getElementById('inpFont')
+    };
+
+    const outputs = {
+        name: document.getElementById('outName'), element: document.getElementById('outElement'),
+        rank: document.getElementById('outRank'), desc: document.getElementById('outDesc'),
+        img: document.getElementById('outCharImg'),
+        lbl1: document.getElementById('outLbl1'), val1: document.getElementById('outVal1'),
+        lbl2: document.getElementById('outLbl2'), val2: document.getElementById('outVal2')
+    };
+
+    const rankColors = {
+        'grey': '#7f8c8d', 'bronze': '#cd7f32', 'silver': '#bdc3c7', 'gold': '#ffd700',
+        'red': '#c0392b', 'purple': '#8e44ad', 'blue': '#2980b9'
+    };
+
+    // --- Core Logic ---
+    function updateAll() {
+        // Text
+        outputs.name.innerText = inputs.name.value;
+        outputs.element.innerText = inputs.element.value;
+        outputs.desc.innerText = inputs.desc.value;
+        outputs.lbl1.innerText = inputs.lblStat1.value;
+        outputs.val1.innerText = inputs.valStat1.value;
+        outputs.lbl2.innerText = inputs.lblStat2.value;
+        outputs.val2.innerText = inputs.valStat2.value;
+        outputs.rank.innerText = inputs.rank.options[inputs.rank.selectedIndex].text;
+
+        // Styles
+        root.style.setProperty('--card-font', inputs.font.value);
+        root.style.setProperty('--card-border-color', inputs.borderColor.value);
+        root.style.setProperty('--card-text-color', inputs.textColor.value);
+        root.style.setProperty('--card-bg-color', inputs.bgColor.value);
+
+        // Holo Type
+        const holoType = inputs.holoType.value;
+        cardPreview.setAttribute('data-holo', holoType);
+
+        // Button Text
+        if (holoType !== 'none') {
+            dlBtn.innerText = "⬇ Download Animated GIF";
+            dlBtn.style.background = "linear-gradient(45deg, #ff0055, #ff9900)";
+        } else {
+            dlBtn.innerText = "⬇ Download Image (PNG)";
+            dlBtn.style.background = "#ff0055";
+        }
+
+        // Image Transform
+        outputs.img.style.transform = `scale(${inputs.zoom.value}) translate(${inputs.panX.value}px, ${inputs.panY.value}px)`;
+    }
+
+    // Rank Preset Change
+    inputs.rank.addEventListener('change', () => {
+        const color = rankColors[inputs.rank.value];
+        inputs.borderColor.value = color;
+        updateAll();
+    });
+
+    // File Handlers
+    inputs.charImage.addEventListener('change', (e) => {
+        if(e.target.files[0]) {
+            const r = new FileReader();
+            r.onload = (ev) => outputs.img.src = ev.target.result;
+            r.readAsDataURL(e.target.files[0]);
+        }
+    });
+
+    inputs.bgImage.addEventListener('change', (e) => {
+        if(e.target.files[0]) {
+            const r = new FileReader();
+            r.onload = (ev) => cardPreview.style.backgroundImage = `url('${ev.target.result}')`;
+            r.readAsDataURL(e.target.files[0]);
+        }
+    });
+
+    // Listeners
+    Object.values(inputs).forEach(inp => inp.addEventListener('input', updateAll));
+
+    // --- DOWNLOADER ---
+    async function handleDownload() {
+        if (inputs.holoType.value !== 'none') {
+            await downloadGIF();
+        } else {
+            downloadPNG();
+        }
+    }
+
+    function downloadPNG() {
+        html2canvas(cardPreview, { backgroundColor: null, scale: 2 }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = 'card.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        });
+    }
+
+    async function downloadGIF() {
+        const overlay = document.getElementById('loadingOverlay');
+        const status = document.getElementById('loadingStatus');
+        const progress = document.getElementById('progressText');
+        
+        overlay.style.display = 'flex';
+        status.innerText = "Capturing Magic...";
+        
+        // Settings based on effect complexity
+        const fps = 10;
+        const duration = 3; // seconds
+        const totalFrames = fps * duration; 
+        
+        const workerBlob = new Blob([`importScripts('https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js');`], { type: 'application/javascript' });
+        const workerUrl = URL.createObjectURL(workerBlob);
+
+        const gif = new GIF({
+            workers: 2,
+            quality: 10,
+            workerScript: workerUrl,
+            width: 340 * 1.5, // slightly upscale
+            height: 500 * 1.5
+        });
+
+        for (let i = 0; i < totalFrames; i++) {
+            progress.innerText = `Frame ${i + 1}/${totalFrames}`;
+            
+            const canvas = await html2canvas(cardPreview, {
+                backgroundColor: null,
+                scale: 1.5,
+                useCORS: true,
+                logging: false
+            });
+
+            gif.addFrame(canvas, { delay: 1000 / fps });
+            
+            // Wait for CSS animation
+            await new Promise(r => setTimeout(r, 1000 / fps));
+        }
+
+        status.innerText = "Compiling GIF...";
+        progress.innerText = "This might take a minute...";
+
+        gif.on('finished', function(blob) {
+            overlay.style.display = 'none';
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `holo-card-${inputs.holoType.value}.gif`;
+            link.click();
+        });
+
+        gif.render();
+    }
+</script>
+</body>
+</html>
